@@ -57,6 +57,20 @@ pre.hex{white-space:pre;overflow-wrap:normal}
 .sheet table{border-collapse:collapse;font-size:13px}
 .sheet td,.sheet th{border:1px solid #d6d6d6;padding:4px 8px;white-space:nowrap;max-width:340px;overflow:hidden;text-overflow:ellipsis}
 .sheet tr:first-child td{background:#f1ecf4;font-weight:600;position:sticky;top:0}
+.dwrap{margin:0 auto;width:max-content;max-width:none}
+.dwrap .docx-wrapper{background:transparent!important;padding:0!important;display:flex;flex-direction:column;align-items:center}
+.dwrap .docx-wrapper>section.docx{margin:0 0 14px!important;box-shadow:0 8px 30px -10px #000a!important;color:#000}
+.pwrap{margin:0 auto;width:max-content;max-width:100%;color:#000}
+.pwrap .pptx-preview-wrapper{background:transparent!important;overflow:visible!important;height:auto!important}
+.pwrap .pptx-preview-slide-wrapper{margin:0 auto 14px!important;box-shadow:0 8px 30px -10px #000a}
+.pt-def td{border:1px solid #fff;background:#cfd5ea}.pt-def tr:nth-child(even) td{background:#e9ebf5}
+.pt-def tr:first-child td{background:#4472c4}.pt-def tr:first-child span{color:#fff!important;font-weight:700}
+.xl{max-height:calc(100vh - 130px)}
+.xl table{border-collapse:collapse;table-layout:fixed;font:14px/1.3 Calibri,Carlito,Roboto,sans-serif;background:#fff}
+.xl td{border:1px solid #e3e3e3;padding:2px 4px;white-space:nowrap;overflow:hidden;text-overflow:clip;vertical-align:bottom;max-width:none;color:#000}
+.xl th.hd{background:#f3f2f1;color:#555;font:12px Roboto,sans-serif;border:1px solid #d4d4d4;position:sticky;z-index:1;padding:2px 4px}
+.xl thead th.hd{top:0;z-index:2}.xl tbody th.hd{left:0}.xl thead th.hd:first-child{left:0;z-index:3}
+.sheet.xl tr:first-child td{background:inherit;font-weight:inherit;position:static}
 .pdfp{position:relative;margin:0 auto 12px;background:#fff;box-shadow:0 8px 30px -10px #000a;border-radius:3px}
 .pdfp canvas{display:block;width:100%;height:100%}
 .pdfp span{position:absolute;right:8px;bottom:6px;font-size:11px;color:#777;background:#fffc;padding:0 6px;border-radius:6px}
@@ -195,12 +209,99 @@ async function zipKind(ab){
 }
 
 const R={};
+/* Word: orijinal səhifə düzülüşü, şriftlər, rənglər, cədvəllər, başlıq/altlıq (docx-preview) */
 R.docx=async ab=>{
- await lib('mammoth.browser.min.js');
- const r=await mammoth.convertToHtml({arrayBuffer:ab});
- C.innerHTML=`<article class="page">${r.value||'<p><i>Sənəd boşdur.</i></p>'}</article>`;
+ try{
+  await lib('jszip.min.js');await lib('docx-preview.min.js');
+  C.innerHTML='<div class="dwrap" id="dw"></div>';
+  await docx.renderAsync(ab,$('#dw'),null,{className:'docx',inWrapper:true,ignoreWidth:false,ignoreHeight:false,ignoreFonts:false,breakPages:true,
+   ignoreLastRenderedPageBreak:true,experimental:true,renderHeaders:true,renderFooters:true,renderFootnotes:true,renderEndnotes:true,renderComments:false,useBase64URL:true});
+  fixSymbols(document.querySelectorAll('style'));
+  fitDocx();
+ }catch(e){
+  await lib('mammoth.browser.min.js');
+  const r=await mammoth.convertToHtml({arrayBuffer:ab});
+  C.innerHTML=`<p class="warn">Sənəd sadələşdirilmiş görünüşdə açıldı.</p><article class="page">${r.value||'<p><i>Sənəd boşdur.</i></p>'}</article>`;
+ }
 };
+/* Symbol/Wingdings şriftləri telefonda yoxdur — siyahı işarələrini adi simvollarla əvəz et */
+const SYM={'':'•','':'▪','':'❖','':'➢','':'✓','':'■','':'❑','':'□','':'➔','':'➔','':'●','':'○','':'-'};
+function fixSymbols(styles){
+ for(const s of styles){const t=s.textContent;if(!/[-]|Symbol|Wingdings/.test(t))continue;
+  s.textContent=t.replace(/[-]/g,c=>SYM[c]||'•').replace(/font-family:\s*"?(Symbol|Wingdings[^;"]*)"?;/g,'')}
+}
+function fitDocx(){
+ const w=$('#dw');if(!w)return;const pg=w.querySelector('section.docx');if(!pg)return;
+ w.style.zoom=1;const pw=pg.offsetWidth+16;
+ w.style.zoom=Math.min(1,(C.clientWidth-8)/pw)*zoom;
+}
+/* Excel: xlsx üçün tam üslub (şrift, rəng, fon, haşiyə, birləşmiş xanalar, sütun eni) */
+const THEME=['FFFFFF','000000','E7E6E6','44546A','4472C4','ED7D31','A5A5A5','FFC000','5B9BD5','70AD47'];
+function xcolor(c){
+ if(!c)return'';let h='';
+ if(c.argb)h=c.argb.length===8?c.argb.slice(2):c.argb;
+ else if(c.theme!=null)h=THEME[c.theme]||'';
+ else if(c.indexed!=null){const I={8:'000000',9:'FFFFFF',10:'FF0000',11:'00FF00',12:'0000FF',13:'FFFF00',14:'FF00FF',15:'00FFFF',64:'000000'};h=I[c.indexed]||''}
+ if(!h)return'';
+ if(c.tint){let [r,g,b]=[0,2,4].map(i=>parseInt(h.substr(i,2),16));const t=c.tint;
+  [r,g,b]=[r,g,b].map(v=>Math.round(t<0?v*(1+t):v+(255-v)*t));h=[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('')}
+ return'#'+h;
+}
+function xborder(b){if(!b||!b.style)return'';const w={thin:'1px solid',hair:'1px dotted',dotted:'1px dotted',dashed:'1px dashed',medium:'2px solid',thick:'3px solid',double:'3px double',mediumDashed:'2px dashed'}[b.style]||'1px solid';return w+' '+(xcolor(b.color)||'#000')}
+const colName=n=>{let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
 R.sheet=async(ab,u,f)=>{
+ const e=ext(f.name);
+ if(['xlsx','xlsm','xltx'].includes(e)||(!e&&u[0]===80)){try{return await R.xlsxStyled(ab,u)}catch(err){console.warn(err)}}
+ return R.sheetPlain(ab,u,f);
+};
+R.xlsxStyled=async(ab,u)=>{
+ await lib('exceljs.min.js');await lib('xlsx.full.min.js');
+ const wb=new ExcelJS.Workbook();await wb.xlsx.load(ab);
+ const sj=XLSX.read(u,{type:'array',cellNF:true,cellDates:false});
+ const sheets=wb.worksheets.filter(w=>w.state!=='veryHidden');
+ const tabs=sheets.length>1?`<div class="tabs">${sheets.map((w,i)=>`<button data-i="${i}" class="${i?'':'on'}">${esc(w.name)}</button>`).join('')}</div>`:'';
+ C.innerHTML=tabs+'<div class="sheet xl" id="sh"></div>';
+ const show=i=>{
+  const ws=sheets[i],sws=sj.Sheets[ws.name]||{};
+  C.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',+b.dataset.i===i));
+  const R0=Math.min(ws.rowCount||0,5000),C0=Math.min(ws.columnCount||0,200);
+  if(!R0||!C0){$('#sh').innerHTML='<p style="padding:16px">Vərəq boşdur.</p>';return}
+  const skip=new Set(),span={};
+  for(const m of (ws.model.merges||[])){const r=XLSX.utils.decode_range(m);span[r.s.r+','+r.s.c]=[r.e.r-r.s.r+1,r.e.c-r.s.c+1];
+   for(let a=r.s.r;a<=r.e.r;a++)for(let b=r.s.c;b<=r.e.c;b++)if(a!==r.s.r||b!==r.s.c)skip.add(a+','+b)}
+  let h='<table><colgroup><col style="width:40px">';
+  for(let c=1;c<=C0;c++){const col=ws.getColumn(c);h+=`<col style="width:${col.hidden?0:Math.round((col.width||8.43)*7+5)}px">`}
+  h+='</colgroup><thead><tr><th class="hd"></th>';for(let c=0;c<C0;c++)h+=`<th class="hd">${colName(c)}</th>`;h+='</tr></thead><tbody>';
+  for(let r=1;r<=R0;r++){
+   const row=ws.getRow(r);if(row.hidden)continue;
+   h+=`<tr style="height:${row.height?Math.round(row.height*4/3):20}px"><th class="hd">${r}</th>`;
+   for(let c=1;c<=C0;c++){
+    const k=(r-1)+','+(c-1);if(skip.has(k))continue;
+    const cell=row.getCell(c),s=cell.style||{},sc=sws[XLSX.utils.encode_cell({r:r-1,c:c-1})];
+    let txt=sc?(sc.w!=null?sc.w:sc.v!=null?String(sc.v):''):(cell.text||'');
+    const isNum=sc&&sc.t==='n';
+    let st='';const fo=s.font||{},fi=s.fill,al=s.alignment||{},bo=s.border||{};
+    if(fo.bold)st+='font-weight:700;';if(fo.italic)st+='font-style:italic;';
+    if(fo.underline||fo.strike)st+=`text-decoration:${fo.underline?'underline ':''}${fo.strike?'line-through':''};`;
+    if(fo.size)st+=`font-size:${Math.round(fo.size*4/3)}px;`;if(fo.name)st+=`font-family:'${fo.name.replace(/'/g,'')}',Roboto,sans-serif;`;
+    const fc=xcolor(fo.color);if(fc)st+='color:'+fc+';';
+    if(fi&&fi.type==='pattern'&&fi.pattern&&fi.pattern!=='none'){const bg=xcolor(fi.fgColor)||xcolor(fi.bgColor);if(bg)st+='background:'+bg+';'}
+    const ha=al.horizontal||(isNum?'right':'');if(ha&&ha!=='general')st+=`text-align:${ha==='centerContinuous'?'center':ha==='distributed'?'justify':ha};`;
+    if(al.vertical)st+=`vertical-align:${al.vertical==='middle'?'middle':al.vertical==='top'?'top':'bottom'};`;
+    if(al.wrapText)st+='white-space:pre-wrap;';
+    if(al.indent)st+=`padding-left:${4+al.indent*9}px;`;
+    for(const sd of['top','right','bottom','left']){const b=xborder(bo[sd]);if(b)st+=`border-${sd}:${b};`}
+    const sp=span[k];
+    h+=`<td${sp?` rowspan="${sp[0]}" colspan="${sp[1]}"`:''}${st?` style="${esc(st)}"`:''}>${esc(txt)}</td>`;
+   }
+   h+='</tr>';
+  }
+  h+='</tbody></table>';
+  $('#sh').innerHTML=((ws.rowCount>5000||ws.columnCount>200)?'<p class="warn" style="margin:8px">Çox böyük vərəq — ilk 5000 sətir və 200 sütun göstərilir.</p>':'')+h;
+ };
+ C.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(+b.dataset.i));show(0);
+};
+R.sheetPlain=async(ab,u,f)=>{
  await lib('xlsx.full.min.js');
  const wb=XLSX.read(u,{type:'array',cellDates:true,dense:true});
  const names=wb.SheetNames;
@@ -212,7 +313,7 @@ R.sheet=async(ab,u,f)=>{
 };
 R.pdf=async ab=>{
  await lib('pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
- const doc=await pdfjsLib.getDocument({data:new Uint8Array(ab)}).promise;
+ const doc=await pdfjsLib.getDocument({data:new Uint8Array(ab),cMapUrl:'lib/cmaps/',cMapPacked:true,standardFontDataUrl:'lib/standard_fonts/',useSystemFonts:true,isEvalSupported:false}).promise;
  const n=doc.numPages;$('#finfo').textContent+=' · '+n+' səhifə';
  const first=await doc.getPage(1);const vp=first.getViewport({scale:1});
  pdfState={doc,n,ratio:vp.height/vp.width,text:[]};
@@ -224,16 +325,41 @@ function layoutPdf(){
  const w=Math.min(C.clientWidth-20,900)*zoom;
  if(s.io)s.io.disconnect();
  C.querySelectorAll('.pdfp').forEach(d=>{d.style.width=w+'px';d.style.height=w*s.ratio+'px';const c=d.querySelector('canvas');if(c)c.remove();d.dataset.r=''});
- s.io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting&&!e.target.dataset.r){e.target.dataset.r='1';drawPage(e.target,w)}}),{rootMargin:'800px 0px'});
+ s.io=new IntersectionObserver(es=>es.forEach(e=>{const d=e.target;
+  if(e.isIntersecting&&!d.dataset.r){d.dataset.r='1';drawPage(d,w).catch(err=>{d.dataset.r='';console.warn(err)})}
+  else if(!e.isIntersecting&&d.dataset.r){const c=d.querySelector('canvas');if(c){c.width=c.height=0;c.remove()}d.dataset.r=''}
+ }),{rootMargin:'1200px 0px'});
  C.querySelectorAll('.pdfp').forEach(d=>s.io.observe(d));
 }
 async function drawPage(d,w){
  const p=await pdfState.doc.getPage(+d.dataset.p);const v1=p.getViewport({scale:1});
- const dpr=Math.min(window.devicePixelRatio||1,2.5);const vp=p.getViewport({scale:w/v1.width*dpr});
- const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;d.style.height=w*v1.height/v1.width+'px';
- d.prepend(c);await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+ let sc=w/v1.width*Math.min(window.devicePixelRatio||1,2.5);
+ const MAXP=1.2e7;if(v1.width*v1.height*sc*sc>MAXP)sc=Math.sqrt(MAXP/(v1.width*v1.height));
+ const vp=p.getViewport({scale:sc});
+ const c=document.createElement('canvas');c.width=Math.floor(vp.width);c.height=Math.floor(vp.height);d.style.height=w*v1.height/v1.width+'px';
+ d.querySelectorAll('canvas').forEach(x=>x.remove());d.prepend(c);
+ const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+ await p.render({canvasContext:ctx,viewport:vp,background:'#fff'}).promise;
 }
+/* PowerPoint: fiqurlar, fon, şəkillər, cədvəllər, diaqramlar (pptx-preview); alınmasa sadə görünüş */
 R.pptx=async ab=>{
+ try{
+  await lib('pptx-preview.umd.js');
+  await lib('jszip.min.js');const z=await JSZip.loadAsync(ab);
+  const pf=z.file('ppt/presentation.xml');let cx=12192000,cy=6858000;
+  if(pf){const m=/<p:sldSz[^>]*cx="(\d+)"[^>]*cy="(\d+)"/.exec(await pf.async('string'));if(m){cx=+m[1];cy=+m[2]}}
+  const W=Math.round(Math.min(C.clientWidth-20,960)*zoom);
+  C.innerHTML='<div class="pwrap" id="pw"></div>';
+  const pv=pptxPreview.init($('#pw'),{width:W,height:Math.round(W*cy/cx),mode:'list'});
+  await pv.preview(ab);
+  if(!$('#pw').textContent.trim()&&!$('#pw').querySelector('img,svg,canvas'))throw new Error('boş');
+  for(const t of $('#pw').querySelectorAll('table')){const tds=[...t.querySelectorAll('td')];
+   if(!tds.some(td=>td.style.backgroundColor||td.style.background||td.style.borderTopStyle||td.style.border))t.classList.add('pt-def')}
+  const n=Object.keys(z.files).filter(f=>/^ppt\/slides\/slide\d+\.xml$/.test(f)).length;
+  $('#finfo').textContent=LABEL.pptx+' · '+size(cur.size)+' · '+n+' slayd';
+ }catch(e){console.warn('pptx-preview:',e);return R.pptxBasic(ab)}
+};
+R.pptxBasic=async ab=>{
  await lib('jszip.min.js');const z=await JSZip.loadAsync(ab);
  const P=new DOMParser(),X=async p=>{const f=z.file(p);return f?P.parseFromString(await f.async('string'),'application/xml'):null};
  const pres=await X('ppt/presentation.xml');const sz=pres&&pres.getElementsByTagName('p:sldSz')[0];
@@ -361,7 +487,8 @@ R.bin=async(ab,u)=>{
 function setZoom(d){
  zoom=Math.max(.5,Math.min(3,+(zoom*d).toFixed(2)));document.documentElement.style.setProperty('--z',zoom);
  if(pdfState)layoutPdf();
- else if(cur&&C.querySelector('.slide')){busy(true);cur.arrayBuffer().then(ab=>R.pptx(ab)).finally(()=>busy(false))}
+ else if($('#dw'))fitDocx();
+ else if(cur&&(C.querySelector('.slide')||$('#pw'))){busy(true);cur.arrayBuffer().then(ab=>R.pptx(ab)).finally(()=>busy(false))}
 }
 $('#zin').onclick=()=>setZoom(1.2);$('#zout').onclick=()=>setZoom(1/1.2);
 
@@ -397,7 +524,7 @@ $('#pickBtn').onclick=()=>$('#fileIn').click();
 $('#fileIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f){hist=[];openFile(f)}};
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f){hist=[];openFile(f)}});
-let rt;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(pdfState)layoutPdf()},300)});
+let rt;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(pdfState)layoutPdf();else if($('#dw'))fitDocx()},300)});
 
 /* Android: "Bununla aç" ilə gələn fayl */
 async function external(){
