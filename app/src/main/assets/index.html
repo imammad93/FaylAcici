@@ -35,7 +35,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:4px;padding:6px;padding-top:max(6px,env(safe-area-inset-top));background:var(--bg2);border-bottom:1px solid #ffffff14}
 .ib{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none}
 .ib:active{background:var(--bg3)}
-.ttl{flex:1;overflow:hidden;padding:0 4px}
+.ttl{flex:1 1 96px;min-width:96px;overflow:hidden;padding:0 4px}
+.tb{display:flex;gap:2px;overflow-x:auto;flex:0 1 auto;min-width:0;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent)}.tb::-webkit-scrollbar{display:none}.tb .ib{flex:none;position:relative}
 .ttl b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
 .ttl span{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sbar{display:flex;gap:6px;align-items:center;padding:6px 8px;background:var(--bg2);border-bottom:1px solid #ffffff14;position:sticky;top:56px;z-index:4}
@@ -144,10 +145,10 @@ iframe.html{width:100%;height:calc(100vh - 160px);border:0;background:#fff;borde
   <div class="bar">
     <button class="ib" id="backBtn" aria-label="Geri"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="ttl"><b id="fname"></b><span id="finfo"></span></div>
-    <span id="tools" style="display:contents"></span>
+    <div class="tb" id="tbar"><span id="tools" style="display:contents"></span>
     <button class="ib" id="findBtn" aria-label="Axtar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg></button>
     <button class="ib" id="zout" aria-label="Kiçilt"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 12h12"/></svg></button>
-    <button class="ib" id="zin" aria-label="Böyüt"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 12h12M12 6v12"/></svg></button>
+    <button class="ib" id="zin" aria-label="Böyüt"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 12h12M12 6v12"/></svg></button></div>
   </div>
   <div id="sbar" class="hide">
     <input id="q" type="search" placeholder="Mətndə axtar…" autocomplete="off">
@@ -211,7 +212,7 @@ async function openFile(file,push=true){
  cur=file;zoom=1;document.documentElement.style.setProperty('--z',1);pdfState=null;freeUrls();
  $('#home').classList.add('hide');$('#view').classList.remove('hide');closeFind();
  $('#fname').textContent=file.name||'Adsız fayl';
- C.innerHTML='';$('#tools').innerHTML='';HOOKS.open.forEach(h=>{try{h(file)}catch(e){}});window.scrollTo(0,0);busy(true,'Açılır…');
+ C.innerHTML='';$('#tools').innerHTML='';(HOOKS.before||[]).forEach(h=>{try{h(file)}catch(e){}});window.scrollTo(0,0);busy(true,'Açılır…');
  try{
   const ab=await file.arrayBuffer();const u=new Uint8Array(ab);
   let k=kindByExt(ext(file.name));const s=sniff(u);
@@ -223,7 +224,8 @@ async function openFile(file,push=true){
   if(k==='txt'&&ext(file.name)==='csv')k='sheet';
   info(file,k);
   await (R[k]||R.bin)(ab,u,file);
- }catch(e){fail(e)}
+  if(cur===file)HOOKS.open.forEach(h=>{try{h(file,k)}catch(e){console.warn(e)}});
+ }catch(e){fail(e);if(cur===file)HOOKS.open.forEach(h=>{try{h(file,'error')}catch(_){}})}
  busy(false);
 }
 const LABEL={docx:'Word sənədi',doc:'Word 97-2003',sheet:'Cədvəl',pdf:'PDF',pptx:'Təqdimat',odf:'OpenDocument',rtf:'RTF sənəd',img:'Şəkil',aud:'Səs',vid:'Video',zip:'Arxiv',html:'Veb səhifə',txt:'Mətn',ole:'Office (köhnə)',ppt:'PowerPoint 97-2003',bin:'Naməlum fayl'};
@@ -237,7 +239,7 @@ async function zipKind(ab){
 }
 
 const R={};
-const HOOKS={zoom:[],resize:[],open:[],back:[]};
+const HOOKS={zoom:[],resize:[],open:[],back:[],before:[]};
 /* modullar alət panelinə düymə əlavə edə bilər; hər fayl açılanda təmizlənir */
 function addTool(id,title,svg,fn){const b=document.createElement('button');b.className='ib';b.id=id;b.title=title;b.setAttribute('aria-label',title);b.innerHTML=svg;b.onclick=fn;$('#tools').appendChild(b);return b}
 </script>
@@ -250,6 +252,15 @@ function addTool(id,title,svg,fn){const b=document.createElement('button');b.cla
 <script src="js/pptx.js"></script>
 <script src="js/pdf.js"></script>
 <script src="js/slideshow.js"></script>
+<script>
+/* Köhnə modullar HOOKS.open-a "fayl dəyişir → sıfırla" funksiyaları qoyub: onlar render-dən ƏVVƏL çağırılır (HOOKS.before).
+   Bundan sonra yüklənən modullar üçün HOOKS.open render-dən SONRA (file,k) ilə çağırılır. */
+HOOKS.before=HOOKS.open.splice(0);
+</script>
+<script src="js/imgedit.js"></script>
+<script src="js/videdit.js"></script>
+<script src="js/tools.js"></script>
+<script src="js/pdftools.js"></script>
 <script>
 R.odf=async ab=>{
  await lib('jszip.min.js');const z=await JSZip.loadAsync(ab);const f=z.file('content.xml');if(!f)throw new Error('content.xml tapılmadı');
@@ -417,7 +428,7 @@ function back(){for(const h of HOOKS.back)if(h())return true;if(!$('#sbar').clas
  if(cur){goHome();return true}return false}
 $('#backBtn').onclick=back;
 window.goBack=back;
-$('#pickBtn').onclick=()=>$('#fileIn').click();
+if(!window.FATools)$('#pickBtn').onclick=()=>$('#fileIn').click();
 $('#fileIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f){hist=[];openFile(f)}};
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f){hist=[];openFile(f)}});
@@ -430,7 +441,7 @@ async function external(){
  try{const r=await fetch('/__file?t='+Date.now());if(!r.ok)throw new Error('Fayla giriş yoxdur');const b=await r.blob();hist=[];const f=new File([b],p.name||'fayl',{type:p.mime||''});if(window.FASave)FASave._setOrig(f,p.writable);openFile(f)}
  catch(e){busy(false);$('#home').classList.add('hide');$('#view').classList.remove('hide');fail(e)}
 }
-window.onExternal=external;external();
+if(window.FATools)window.onExternal();else{window.onExternal=external;external()}
 </script>
 </body>
 </html>

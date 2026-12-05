@@ -44,6 +44,7 @@
     return download(blob,name);
    }catch(e){return false}finally{busy&&busy(false)}
   },
+  async print(blob,name){if(!A())return false;busy&&busy(true,'Hazırlanır…');try{return await viaAndroid(blob,name,'print')}catch(e){return false}finally{busy&&busy(false)}},
   canOverwrite(){return A()&&origWritable&&window.__faOrig===cur},
   async overwrite(blob){if(!this.canOverwrite())return false;busy&&busy(true,'Saxlanılır…');try{return await viaAndroid(blob,(cur&&cur.name)||'fayl','overwrite')}catch(e){return false}finally{busy&&busy(false)}},
   async save(blob,name){

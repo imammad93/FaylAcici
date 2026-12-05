@@ -29,7 +29,7 @@ R.pdf=async ab=>{
  if(outline&&outline.length)addTool('pdfToc','Mündəricat','<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',()=>pdfToc(outline));
  addTool('pdfGo','Səhifəyə keç','<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M10 13h6M13 10l3 3-3 3"/></svg>',async()=>{
   const v=await pdfAsk(`Səhifə nömrəsi (1–${n})`,'məs. 12','number');const k=parseInt(v);if(k>=1&&k<=n)pdfGoto(k)});
- if(window.FASave)addTool('pdfShare','Paylaş',window.FA_ICON?FA_ICON.share:'⇪',()=>FASave.share(new Blob([ab],{type:'application/pdf'}),cur.name||'sened.pdf'));
+ /* Paylaş → nüvədəki 'Göndər' düyməsi */
 };
 function pdfGoto(k){const d=C.querySelector(`.pdfp[data-p="${k}"]`);if(d)d.scrollIntoView({block:'start'})}
 async function pdfDest(dest){
